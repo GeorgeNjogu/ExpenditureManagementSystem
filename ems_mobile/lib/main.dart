@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'screens/dashboard.dart';
+import 'screens/auth_screens.dart';
 
 void main() {
   runApp(const EMSApp());
@@ -17,7 +17,7 @@ class EMSApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
       ),
-      home: const DashboardScreen(), // This points to your new file!
+      home: const LoginScreen(), // This points to your new file!
     );
   }
 }

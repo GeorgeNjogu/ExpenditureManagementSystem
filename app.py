@@ -4,6 +4,8 @@ from core.auth import AuthManager
 from core.transactions import TransactionManager
 from core.budgets import BudgetManager
 from core.mpesa_parser import MPesaParser
+import pymysql.cursors
+from datetime import datetime
 
 app = Flask(__name__)
 auth_manager = AuthManager()  # Initialize our new classes
@@ -75,7 +77,7 @@ def login():
     return jsonify(result), status_code
 
 
-@app.route('/api/expenses', methods=['POST'])
+@app.route('/api/transactions', methods=['POST'])
 def add_expense():
     """Endpoint for adding a manual cash expense."""
     data = request.get_json()
@@ -168,6 +170,78 @@ def parse_mpesa_sms():
 
     status_code = 201 if save_result['status'] == 'success' else 500
     return jsonify(final_response), status_code
+
+
+@app.route('/api/transactions', methods=['GET'])
+def get_transactions():
+    """Endpoint to fetch transactions for a specific logged-in user."""
+    # 1. Safely grab the user_id from the Flutter request
+    user_id = request.args.get('user_id')
+
+    if not user_id:
+        return jsonify({"status": "error", "message": "Missing user_id parameter"}), 400
+
+    db = DBConnection()
+    conn = db.get_connection()
+    if not conn:
+        return jsonify({"status": "error", "message": "Database connection failed"}), 500
+
+    try:
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        # 2. Dynamically fetch only THIS user's data
+        query = """
+            SELECT description as merchant, amount, category_id, expense_date as date 
+            FROM Expenses 
+            WHERE user_id = %s 
+            ORDER BY expense_date DESC 
+            LIMIT 10
+        """
+        cursor.execute(query, (user_id,))
+        transactions = cursor.fetchall()
+
+        return jsonify({"status": "success", "data": transactions}), 200
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)}), 500
+    finally:
+        db.close_connection(conn)
+
+
+@app.route('/api/budget-summary', methods=['GET'])
+def get_budget_summary():
+    """Calculates total spending per category for the current month."""
+    user_id = request.args.get('user_id')
+    if not user_id:
+        return jsonify({"status": "error", "message": "Missing user_id parameter"}), 400
+
+    db = DBConnection()
+    conn = db.get_connection()
+    if not conn:
+        return jsonify({"status": "error", "message": "Database connection failed"}), 500
+
+    try:
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        current_month = datetime.now().strftime('%Y-%m')  # Gets 'YYYY-MM'
+
+        # Safely adds up all amounts for this user, this month, grouped by category
+        query = """
+            SELECT category_id, SUM(amount) as total_spent 
+            FROM Expenses 
+            WHERE user_id = %s AND expense_date LIKE %s
+            GROUP BY category_id
+        """
+        cursor.execute(query, (user_id, current_month + '%'))
+        raw_data = cursor.fetchall()
+
+        # Convert Decimals to Floats so Flask doesn't crash during JSON conversion
+        clean_data = {}
+        for row in raw_data:
+            clean_data[str(row['category_id'])] = float(row['total_spent'])
+
+        return jsonify({"status": "success", "data": clean_data}), 200
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)}), 500
+    finally:
+        db.close_connection(conn)
 
 
 if __name__ == '__main__':

@@ -7,11 +7,11 @@ class MPesaParser:
         """Extracts amount, merchant, and date from a standard M-Pesa 'Buy Goods' SMS."""
         try:
             # 1. Regex patterns to hunt down the specific data we need
-            amount_match = re.search(r"Ksh([\d,]+\.\d{2})", sms_text)
-            merchant_match = re.search(r"paid to (.*?) on", sms_text)
+            amount_match = re.search(r"Ksh\s*([\d,]+\.\d{2})", sms_text)
+            merchant_match = re.search(r"paid to\s+(.*?)\s+on", sms_text)
 
             # Looks for a date format like DD/MM/YY
-            date_match = re.search(r"on (\d{1,2}/\d{1,2}/\d{2})", sms_text)
+            date_match = re.search(r"on\s+(\d{1,2}/\d{1,2}/\d{2})", sms_text)
 
             if amount_match and merchant_match and date_match:
                 # 2. Clean the data (remove commas from amounts so Python can do math on them)
